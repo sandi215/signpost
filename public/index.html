@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SignPost — Sign to be understood, anywhere</title>
+<meta name="description" content="SignPost turns ASL signing into big clear English text and voice, powered by the Sign-Speak IRIS 5 API. Built for work, the road, and everyday services.">
+<style>
+  :root { color-scheme: dark; --bg:#0b1020; --card:#131c36; --card2:#1c2745; --ink:#fff; --mut:#b9c8e8; --acc:#ffd23f; --ok:#3ddc84; --warn:#ffb020; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:20px 20px 4px; max-width:980px; margin:auto; }
+  h1 { margin:0; font-size:34px; letter-spacing:.2px; }
+  h1 .post { color:var(--acc); }
+  p.sub { margin:6px 0 0; color:var(--mut); font-size:17px; line-height:1.45; }
+  main { display:grid; gap:16px; padding:16px 20px 32px; max-width:980px; margin:auto; }
+  .pill { display:inline-flex; align-items:center; gap:8px; background:var(--card2); color:var(--mut);
+          padding:6px 12px; border-radius:999px; font-size:14px; font-weight:600; }
+  .pill .dot { width:10px; height:10px; border-radius:50%; background:var(--warn); }
+  .pill.live .dot { background:var(--ok); }
+  video { width:100%; border-radius:16px; background:#000; aspect-ratio:16/9; object-fit:cover; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  button { font-size:18px; padding:14px 20px; border-radius:12px; border:0; cursor:pointer; min-height:52px; }
+  button:focus-visible, textarea:focus-visible { outline:3px solid var(--acc); outline-offset:2px; }
+  .primary { background:var(--acc); color:#111; font-weight:800; }
+  .ghost { background:var(--card2); color:#fff; }
+  button[disabled] { opacity:.55; cursor:wait; }
+  #resultCard { background:var(--card); border-radius:16px; padding:20px; }
+  #result { font-size:42px; line-height:1.25; font-weight:800; min-height:104px; overflow-wrap:anywhere; }
+  #confidence { color:var(--mut); font-size:16px; margin-top:10px; }
+  .bar { height:10px; background:#0a0f22; border-radius:99px; margin-top:8px; overflow:hidden; }
+  .bar > div { height:100%; width:0; background:var(--ok); border-radius:99px; transition:width .4s; }
+  .bar.low > div { background:var(--warn); }
+  h2 { font-size:19px; margin:4px 0 0; }
+  .phrases { display:flex; gap:10px; flex-wrap:wrap; }
+  .phrases button { background:var(--card2); color:#fff; font-size:16px; padding:12px 16px; min-height:48px; }
+  .groupLabel { color:var(--mut); font-size:14px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; margin-top:6px; }
+  textarea { width:100%; font-size:20px; padding:14px; border-radius:12px; border:0; background:#fff; color:#111; }
+  #bigText { font-size:46px; font-weight:800; text-align:center; padding:10px 4px; min-height:64px; overflow-wrap:anywhere; }
+  #history { margin:0; padding-left:20px; color:var(--mut); font-size:17px; line-height:1.6; }
+  .note { color:var(--mut); font-size:15px; line-height:1.55; }
+  label.file { display:inline-flex; align-items:center; background:var(--card2); color:#fff; font-size:18px;
+               padding:14px 20px; border-radius:12px; cursor:pointer; min-height:52px; }
+  label.file input { display:none; }
+  footer { max-width:980px; margin:auto; padding:0 20px 28px; color:var(--mut); font-size:14px; line-height:1.6; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sign<span class="post">Post</span></h1>
+  <p class="sub">Sign to the camera. SignPost turns ASL into big, clear English text and voice — for work, the road, and everyday services, where there is no interpreter.</p>
+  <p style="margin-top:12px"><span class="pill" id="modePill"><span class="dot"></span><span id="modeText">Checking recognition service…</span></span></p>
+</header>
+<main>
+  <video id="cam" autoplay playsinline muted aria-label="Camera preview"></video>
+  <div class="row">
+    <button class="primary" id="record">● Sign now (5s)</button>
+    <button class="ghost" id="sample">▶ Try a sample sign</button>
+    <label class="file">⬆ Upload a signing clip<input type="file" id="upload" accept="video/*"></label>
+    <button class="ghost" id="speak">🔊 Speak result</button>
+    <button class="ghost" id="again">Sign again</button>
+  </div>
+
+  <section id="resultCard" aria-label="Recognition result">
+    <div id="result" aria-live="polite">Your signed words will appear here, big and clear.</div>
+    <div id="confidence"></div>
+    <div class="bar" id="confBar" hidden><div></div></div>
+  </section>
+
+  <section>
+    <h2>Quick phrases — one tap, no signing needed</h2>
+    <div id="phraseGroups"></div>
+  </section>
+
+  <section>
+    <h2>Hearing partner replies here</h2>
+    <p class="note">Type a reply and it is shown big for the signer to read. Nothing is audio-only.</p>
+    <textarea id="partner" rows="2" placeholder="Type a reply…" aria-label="Partner reply, shown big"></textarea>
+    <div id="bigText" aria-live="polite"></div>
+  </section>
+
+  <section>
+    <h2>Conversation so far</h2>
+    <ol id="history"><li>Nothing yet — sign, tap a phrase, or try a sample.</li></ol>
+  </section>
+</main>
+<footer>
+  Powered by the Sign-Speak IRIS 5 recognition API (<code>iris.5.glance</code>, single-recognition mode).
+  The API key stays on the server proxy and is never sent to the browser.
+  When no key is configured the service runs in clearly-labelled sample mode so anyone can try the full flow.
+  Built by Sandi Supriatna (Indonesia) for the IRIS 5 Hackathon.
+</footer>
+
+<script>
+'use strict';
+// Proxy endpoint: ?proxy=URL wins; same-origin /api/recognize when hosted;
+// local dev proxy on :8787 when opened from localhost/file.
+const params = new URLSearchParams(location.search);
+const PROXY = params.get('proxy') ||
+  ((location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.protocol === 'file:')
+    ? 'http://localhost:8787/recognize'
+    : '/api/recognize');
+
+const $ = id => document.getElementById(id);
+let lastText = '';
+let historyStarted = false;
+
+function setMode(live, label) {
+  $('modePill').classList.toggle('live', !!live);
+  $('modeText').textContent = label;
+}
+async function checkMode() {
+  try {
+    const r = await fetch(PROXY, { method: 'GET' });
+    const d = await r.json();
+    if (d.mode === 'live') setMode(true, 'Live — IRIS 5 recognition connected');
+    else setMode(false, 'Sample mode — demo results, add an API key on the server to go live');
+  } catch {
+    setMode(false, 'Sample mode — recognition service unreachable, samples still work');
+  }
+}
+checkMode();
+
+function addHistory(text) {
+  const ol = $('history');
+  if (!historyStarted) { ol.innerHTML = ''; historyStarted = true; }
+  const li = document.createElement('li');
+  li.textContent = text;
+  ol.appendChild(li);
+}
+
+function show(text, confidence, source) {
+  lastText = text;
+  $('result').textContent = text;
+  const bar = $('confBar');
+  if (confidence == null) {
+    $('confidence').textContent = source || '';
+    bar.hidden = true;
+  } else {
+    const pct = Math.round(confidence * 100);
+    $('confidence').textContent =
+      (source ? source + ' · ' : '') +
+      (confidence >= 0.75 ? `High confidence (${pct}%)`
+        : `Not fully sure (${pct}%) — please check, or sign again.`);
+    bar.hidden = false;
+    bar.classList.toggle('low', confidence < 0.75);
+    bar.firstElementChild.style.width = pct + '%';
+  }
+  if (navigator.vibrate) navigator.vibrate(60);
+}
+
+// --- Quick phrases -------------------------------------------------------
+const PHRASES = {
+  'Emergency': ['I need help', 'Please call an ambulance', 'I am Deaf, please face me', 'Please write it down'],
+  'Work & delivery': ['Where is the loading dock?', 'This package is for you', 'Please sign here', 'I will be back in five minutes'],
+  'Everyday': ['Thank you very much', 'How much does this cost?', 'Where is the nearest station?', 'Call this number for me'],
+};
+for (const [group, list] of Object.entries(PHRASES)) {
+  const label = document.createElement('div');
+  label.className = 'groupLabel'; label.textContent = group;
+  const row = document.createElement('div');
+  row.className = 'phrases';
+  for (const p of list) {
+    const b = document.createElement('button');
+    b.textContent = p;
+    b.onclick = () => { show(p, null, 'Quick phrase'); addHistory(p); };
+    row.appendChild(b);
+  }
+  $('phraseGroups').append(label, row);
+}
+
+// --- Sample mode (judges without ASL / no camera / no key) ---------------
+const SAMPLES = [
+  { text: 'Hello, I need help with this delivery.', confidence: 0.87 },
+  { text: 'Where is the loading dock, please?', confidence: 0.81 },
+  { text: 'Thank you, please write it down for me.', confidence: 0.68 },
+];
+let sampleIdx = 0;
+$('sample').onclick = () => {
+  const s = SAMPLES[sampleIdx++ % SAMPLES.length];
+  show('Reading the sample sign…', null, 'Sample');
+  setTimeout(() => { show(s.text, s.confidence, 'Sample sign (demo)'); addHistory(s.text); }, 700);
+};
+
+// --- Speak / again / partner ---------------------------------------------
+$('speak').onclick = () => {
+  if (!lastText) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(lastText);
+  u.lang = 'en-US'; u.rate = 0.95;
+  speechSynthesis.speak(u);
+};
+$('again').onclick = () => show('Ready — sign again, facing the camera.', null);
+$('partner').oninput = e => { $('bigText').textContent = e.target.value; };
+
+// --- Recognition via proxy ------------------------------------------------
+function parsePrediction(data) {
+  const raw = data.prediction || data.predictions || [];
+  const regions = (Array.isArray(raw) ? raw.flat(Infinity) : [])
+    .filter(x => x && typeof x === 'object');
+  const text = regions.map(x => x.text || x.prediction || x.transcript || '').join(' ').trim();
+  let conf = null;
+  if (regions.length && typeof regions[0].confidence === 'number') {
+    // Sign-Speak returns log-e confidence; values <= 0 are log, 0..1 are plain.
+    conf = regions[0].confidence <= 0 ? Math.exp(regions[0].confidence) : regions[0].confidence;
+  }
+  return { text, conf, mock: !!data.mock };
+}
+
+async function recognize(blob) {
+  show('Reading your sign…', null);
+  const buf = await blob.arrayBuffer();
+  let bin = '';
+  const bytes = new Uint8Array(buf);
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  let data;
+  try {
+    const r = await fetch(PROXY, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ payload: btoa(bin), hint: 'Workplace, roadside and everyday service conversation.' }),
+    });
+    data = await r.json();
+    if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+  } catch (err) {
+    show('The recognition service could not be reached. You can still try a sample sign or a quick phrase.', null, String(err.message || err));
+    return;
+  }
+  const { text, conf, mock } = parsePrediction(data);
+  if (text) {
+    show(text, conf, mock ? 'Sample mode result' : 'IRIS 5');
+    addHistory(text);
+    if (mock) setMode(false, 'Sample mode — demo results, add an API key on the server to go live');
+  } else {
+    show('I could not read that. Please sign again, facing the camera, in good light.', conf);
+  }
+}
+
+// --- Camera recording ------------------------------------------------------
+let stream;
+async function ensureCam() {
+  if (!stream) {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+    });
+    $('cam').srcObject = stream;
+  }
+  return stream;
+}
+$('record').onclick = async () => {
+  const btn = $('record');
+  try {
+    const s = await ensureCam();
+    btn.disabled = true;
+    show('Recording… sign now.', null);
+    const rec = new MediaRecorder(s);
+    const chunks = [];
+    rec.ondataavailable = e => chunks.push(e.data);
+    rec.onstop = () => { btn.disabled = false; recognize(new Blob(chunks, { type: rec.mimeType })); };
+    rec.start();
+    let left = 5;
+    btn.textContent = `● Recording… ${left}s`;
+    const tick = setInterval(() => {
+      left--;
+      if (left <= 0) { clearInterval(tick); btn.textContent = '● Sign now (5s)'; rec.stop(); }
+      else btn.textContent = `● Recording… ${left}s`;
+    }, 1000);
+  } catch {
+    btn.disabled = false;
+    show('Camera is not available here. Upload a signing clip, or try a sample sign.', null);
+  }
+};
+$('upload').onchange = e => {
+  const f = e.target.files[0];
+  if (f) recognize(f);
+};
+</script>
+</body>
+</html>
