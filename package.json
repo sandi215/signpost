@@ -1,0 +1,8 @@
+{
+  "name": "signpost",
+  "version": "1.0.0",
+  "description": "SignPost — ASL to big clear English text and voice, powered by Sign-Speak IRIS 5",
+  "type": "module",
+  "scripts": { "start": "node server/proxy.mjs" },
+  "license": "MIT"
+}
